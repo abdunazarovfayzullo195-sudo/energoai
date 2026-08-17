@@ -1,0 +1,487 @@
+{% extends "base.html" %}
+
+{% block title %}Energy AI - Dashboard{% endblock %}
+
+{% block content %}
+<div class="flex min-h-screen bg-white">
+    
+    <!-- LEFT SIDEBAR -->
+    <aside class="w-80 bg-white border-r border-gray-200 flex flex-col h-screen sticky top-0">
+        
+        <!-- Header -->
+        <div class="p-6 border-b border-gray-200">
+            <div class="flex items-center gap-3 mb-4">
+                <i data-lucide="zap" class="h-8 w-8 text-green-500"></i>
+                <h1 class="text-2xl font-bold text-gray-900">Energy<span class="text-green-500">AI</span></h1>
+            </div>
+            
+            <!-- Faqat admin ko'radigan tugma -->
+            {% if user.is_staff or user.is_superuser %}
+            <button onclick="document.getElementById('addModal').classList.remove('hidden')" 
+                    class="w-full flex items-center justify-center gap-2 px-4 py-3 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg transition">
+                <i data-lucide="plus-circle" class="h-5 w-5"></i>
+                Yangi obyekt
+            </button>
+            {% endif %}
+        </div>
+        
+        <!-- Objects List -->
+        <nav class="flex-1 overflow-y-auto">
+            {% for obj in objects %}
+            <div class="border-b border-gray-100">
+                <div class="p-4 bg-gray-50 flex items-center justify-between hover:bg-gray-100 transition">
+                    <button onclick="toggleObject({{ obj.id }})" class="flex items-center gap-3 flex-1">
+                        <i data-lucide="chevron-right" id="chevron-{{ obj.id }}" class="h-4 w-4 text-gray-500 transition-transform"></i>
+                        <i data-lucide="{{ obj.icon }}" class="h-5 w-5 text-gray-600"></i>
+                        <span class="font-semibold text-gray-900">{{ obj.name }}</span>
+                    </button>
+                    
+                    <!-- Faqat admin ko'radigan o'chirish tugmasi -->
+                    {% if user.is_staff or user.is_superuser %}
+                    <button onclick="deleteObject({{ obj.id }}, '{{ obj.name }}')" 
+                            class="text-red-500 hover:text-red-600 transition p-2">
+                        <i data-lucide="trash-2" class="h-4 w-4"></i>
+                    </button>
+                    {% endif %}
+                </div>
+                
+                <div id="systems-{{ obj.id }}" class="bg-white hidden">
+                    {% for system in obj.systems.all %}
+                    <a href="{% url 'object_detail' obj.id %}?system={{ system.id }}" 
+                       class="flex items-center gap-3 px-6 py-3 hover:bg-gray-50 transition {% if active_system and active_system.id == system.id %}bg-green-50 border-l-4 border-green-500{% endif %}">
+                        <i data-lucide="{{ system.icon }}" class="h-4 w-4 {% if active_system and active_system.id == system.id %}text-green-600{% else %}text-gray-500{% endif %}"></i>
+                        <span class="text-sm {% if active_system and active_system.id == system.id %}font-semibold text-green-600{% else %}text-gray-700{% endif %}">{{ system.name }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="p-8 text-center">
+                <i data-lucide="package" class="h-12 w-12 text-gray-300 mx-auto mb-4"></i>
+                <p class="text-sm text-gray-500 mb-4">Hali obyektlar yo'q</p>
+                {% if user.is_staff or user.is_superuser %}
+                <button onclick="document.getElementById('addModal').classList.remove('hidden')" 
+                        class="text-green-500 hover:text-green-600 font-semibold text-sm">
+                    Birinchisini yarating
+                </button>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </nav>
+        
+        <!-- User Info -->
+        <div class="p-4 border-t border-gray-200">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center">
+                    <span class="text-white font-bold text-sm">{{ user.username|slice:":1"|upper }}</span>
+                </div>
+                <div class="flex-1">
+                    <p class="text-sm font-semibold text-gray-900">{{ user.username }}</p>
+                    <p class="text-xs text-gray-500">
+                        {% if user.is_superuser %}
+                            Super Admin
+                        {% elif user.is_staff %}
+                            Admin
+                        {% else %}
+                            Foydalanuvchi
+                        {% endif %}
+                    </p>
+                </div>
+                <a href="{% url 'logout' %}" class="text-gray-400 hover:text-red-500 transition">
+                    <i data-lucide="log-out" class="h-5 w-5"></i>
+                </a>
+            </div>
+        </div>
+    </aside>
+    
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 overflow-y-auto bg-gray-50">
+        {% if active_system %}
+        <div class="p-6 max-w-7xl mx-auto">
+            
+            <!-- Header -->
+            <div class="mb-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900 mb-1">{{ active_system.name }}</h1>
+                        <p class="text-sm text-gray-600">{{ current_object.name }}</p>
+                    </div>
+                    
+                    <div class="flex items-center gap-2 bg-white border border-gray-200 rounded-lg p-1 shadow-sm">
+                        <a href="?system={{ active_system.id }}&model=adam" class="px-3 py-1.5 rounded-md text-xs font-medium transition {% if current_model == 'adam' %}bg-green-500 text-white{% else %}text-gray-600 hover:bg-gray-50{% endif %}">ADAM</a>
+                        <a href="?system={{ active_system.id }}&model=xgboost" class="px-3 py-1.5 rounded-md text-xs font-medium transition {% if current_model == 'xgboost' %}bg-green-500 text-white{% else %}text-gray-600 hover:bg-gray-50{% endif %}">XGBoost</a>
+                    </div>
+                </div>
+                
+                <!-- Stats -->
+                <div class="grid grid-cols-4 gap-3">
+                    <div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-3 border border-blue-200">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
+                                <i data-lucide="activity" class="h-4 w-4 text-white"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-blue-700 font-medium">Quvvat</p>
+                                <p class="text-lg font-bold text-blue-900">{{ active_system.current_power }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-3 border border-green-200">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
+                                <i data-lucide="trending-up" class="h-4 w-4 text-white"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-green-700 font-medium">Aniqlik</p>
+                                <p class="text-lg font-bold text-green-900">{{ avg_accuracy }}%</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-3 border border-purple-200">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center">
+                                <i data-lucide="database" class="h-4 w-4 text-white"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-purple-700 font-medium">Model</p>
+                                <p class="text-lg font-bold text-purple-900">{{ current_model|upper }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-3 border border-orange-200">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 bg-orange-500 rounded-md flex items-center justify-center">
+                                <i data-lucide="layers" class="h-4 w-4 text-white"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-orange-700 font-medium">Parametr</p>
+                                <p class="text-lg font-bold text-orange-900">{{ active_system.columns|length }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Table -->
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 mb-6">
+                <h3 class="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
+                    <i data-lucide="table" class="h-4 w-4 text-green-500"></i>
+                    Bashorat jadvali
+                </h3>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b border-gray-200 bg-gray-50">
+                                <th class="text-left py-2 px-3 font-semibold text-gray-700">Vaqt</th>
+                                {% for col_data in table_data.0.columns %}
+                                <th class="text-left py-2 px-3 font-semibold text-gray-700">{{ col_data.name }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in table_data %}
+                            <tr class="border-b border-gray-100 hover:bg-green-50/50 transition">
+                                <td class="py-2 px-3 font-semibold text-gray-900">{{ row.period }}</td>
+                                {% for col_data in row.columns %}
+                                <td class="py-2 px-3">
+                                    <div class="font-bold text-gray-900">{{ col_data.prediction }}</div>
+                                    <div class="text-xs text-green-600">{{ col_data.accuracy }}% aniqlik</div>
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <!-- Charts -->
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                {% for col_data in table_data.0.columns|slice:":4" %}
+                <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+                    <h4 class="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
+                        <i data-lucide="line-chart" class="h-4 w-4 text-blue-500"></i>
+                        {{ col_data.name }}
+                    </h4>
+                    <div class="relative" style="height: 220px;">
+                        <canvas id="chart-{{ forloop.counter }}"></canvas>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            
+            <!-- Accuracy Chart -->
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+                <h3 class="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
+                    <i data-lucide="bar-chart-2" class="h-4 w-4 text-purple-500"></i>
+                    Aniqlik tahlili
+                </h3>
+                <div class="relative" style="height: 280px;">
+                    <canvas id="accuracy-chart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        {% else %}
+        <div class="flex items-center justify-center h-full p-8">
+            <div class="text-center max-w-lg">
+                <div class="inline-flex items-center justify-center w-24 h-24 bg-green-100 rounded-full mb-6">
+                    <i data-lucide="zap" class="h-12 w-12 text-green-500"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-gray-900 mb-4">Xush kelibsiz!</h2>
+                <p class="text-lg text-gray-600 mb-8">Chap tarafdan obyekt va tizimni tanlang{% if user.is_staff or user.is_superuser %} yoki yangi obyekt yarating{% endif %}.</p>
+            </div>
+        </div>
+        {% endif %}
+    </main>
+</div>
+
+<!-- Modal - Faqat admin ko'radi -->
+{% if user.is_staff or user.is_superuser %}
+<div id="addModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-2xl font-bold text-gray-900">Yangi obyekt</h3>
+            <button onclick="document.getElementById('addModal').classList.add('hidden')" class="text-gray-400 hover:text-gray-600">
+                <i data-lucide="x" class="h-6 w-6"></i>
+            </button>
+        </div>
+        
+        {% if messages %}
+        {% for message in messages %}
+        <div class="mb-4 p-4 rounded-lg {% if message.tags == 'error' %}bg-red-50 text-red-800 border border-red-200{% else %}bg-green-50 text-green-800 border border-green-200{% endif %}">
+            {{ message }}
+        </div>
+        {% endfor %}
+        {% endif %}
+        
+        <form method="post" action="{% url 'create_object' %}" class="space-y-4">
+            {% csrf_token %}
+            <div>
+                <label for="name" class="block text-sm font-medium text-gray-700 mb-2">Obyekt nomi</label>
+                <input type="text" name="name" id="name" required placeholder="Masalan: Namangan Elektr" class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none">
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Icon tanlang</label>
+                <div class="grid grid-cols-4 gap-2">
+                    <label class="flex items-center justify-center p-3 border-2 border-gray-200 rounded-lg cursor-pointer hover:border-green-500 transition has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+                        <input type="radio" name="icon" value="zap" checked class="hidden">
+                        <i data-lucide="zap" class="h-6 w-6 text-gray-600"></i>
+                    </label>
+                    <label class="flex items-center justify-center p-3 border-2 border-gray-200 rounded-lg cursor-pointer hover:border-green-500 transition has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+                        <input type="radio" name="icon" value="sun" class="hidden">
+                        <i data-lucide="sun" class="h-6 w-6 text-gray-600"></i>
+                    </label>
+                    <label class="flex items-center justify-center p-3 border-2 border-gray-200 rounded-lg cursor-pointer hover:border-green-500 transition has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+                        <input type="radio" name="icon" value="building" class="hidden">
+                        <i data-lucide="building" class="h-6 w-6 text-gray-600"></i>
+                    </label>
+                    <label class="flex items-center justify-center p-3 border-2 border-gray-200 rounded-lg cursor-pointer hover:border-green-500 transition has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+                        <input type="radio" name="icon" value="factory" class="hidden">
+                        <i data-lucide="factory" class="h-6 w-6 text-gray-600"></i>
+                    </label>
+                </div>
+            </div>
+            
+            <button type="submit" class="w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-3 rounded-lg transition">Yaratish</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+console.log('🚀 Chart.js yuklanmoqda...');
+
+// Chart data - backend dan kelgan
+const chartDataRaw = {{ chart_data|safe }};
+const accuracyDataRaw = {{ accuracy_chart_data|safe }};
+
+console.log('📊 Chart Data:', chartDataRaw);
+console.log('📈 Accuracy Data:', accuracyDataRaw);
+
+// Agar chart_data mavjud bo'lsa va array bo'lsa
+if (Array.isArray(chartDataRaw) && chartDataRaw.length > 0) {
+    console.log(`✅ ${chartDataRaw.length} ta grafik yaratilmoqda...`);
+    
+    chartDataRaw.forEach((chartData, index) => {
+        const canvasId = `chart-${index + 1}`;
+        const canvas = document.getElementById(canvasId);
+        
+        if (!canvas) {
+            console.error(`❌ Canvas topilmadi: ${canvasId}`);
+            return;
+        }
+        
+        console.log(`📊 Grafik ${index + 1}: ${chartData.name}`);
+        console.log(`   Real data points: ${chartData.data.real.length}`);
+        console.log(`   Predicted data points: ${chartData.data.predicted.length}`);
+        
+        try {
+            new Chart(canvas.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: chartData.data.labels,
+                    datasets: [
+                        {
+                            label: 'Haqiqiy',
+                            data: chartData.data.real,
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            pointHoverRadius: 5
+                        },
+                        {
+                            label: 'Bashorat',
+                            data: chartData.data.predicted,
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            pointHoverRadius: 5
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            display: true,
+                            position: 'top',
+                            labels: { 
+                                boxWidth: 12, 
+                                font: { size: 11 },
+                                usePointStyle: true
+                            }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false
+                        }
+                    },
+                    scales: {
+                        y: { 
+                            beginAtZero: true,
+                            grid: { color: 'rgba(0, 0, 0, 0.05)' },
+                            ticks: { font: { size: 10 } }
+                        },
+                        x: { 
+                            grid: { display: false },
+                            ticks: { font: { size: 10 } }
+                        }
+                    }
+                }
+            });
+            console.log(`✅ Grafik ${index + 1} yaratildi`);
+        } catch (error) {
+            console.error(`❌ Grafik ${index + 1} xatosi:`, error);
+        }
+    });
+} else {
+    console.warn('⚠️ Chart data mavjud emas yoki bo\'sh');
+}
+
+// Accuracy Chart
+const accCanvas = document.getElementById('accuracy-chart');
+if (accCanvas && accuracyDataRaw && Object.keys(accuracyDataRaw).length > 0) {
+    console.log('📈 Accuracy chart yaratilmoqda...');
+    
+    try {
+        new Chart(accCanvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: ['1 soat', '1 kun', '5 kun'],
+                datasets: [{
+                    label: 'Aniqlik (%)',
+                    data: [
+                        accuracyDataRaw['1h'] || 0,
+                        accuracyDataRaw['1day'] || 0,
+                        accuracyDataRaw['5day'] || 0
+                    ],
+                    backgroundColor: [
+                        'rgba(16, 185, 129, 0.8)',
+                        'rgba(59, 130, 246, 0.8)',
+                        'rgba(168, 85, 247, 0.8)'
+                    ],
+                    borderColor: ['#10b981', '#3b82f6', '#a855f7'],
+                    borderWidth: 2,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { 
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return 'Aniqlik: ' + context.parsed.y + '%';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: { 
+                        beginAtZero: true,
+                        max: 100,
+                        grid: { color: 'rgba(0, 0, 0, 0.05)' },
+                        ticks: { 
+                            callback: v => v + '%',
+                            font: { size: 11 }
+                        }
+                    },
+                    x: { 
+                        grid: { display: false },
+                        ticks: { font: { size: 11 } }
+                    }
+                }
+            }
+        });
+        console.log('✅ Accuracy chart yaratildi');
+    } catch (error) {
+        console.error('❌ Accuracy chart xatosi:', error);
+    }
+} else {
+    console.warn('⚠️ Accuracy data mavjud emas');
+}
+</script>
+
+<script>
+function toggleObject(objectId) {
+    const systemsDiv = document.getElementById(`systems-${objectId}`);
+    const chevron = document.getElementById(`chevron-${objectId}`);
+    systemsDiv.classList.toggle('hidden');
+    chevron.style.transform = systemsDiv.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(90deg)';
+}
+
+{% if current_object %}
+document.addEventListener('DOMContentLoaded', function() {
+    const systemsDiv = document.getElementById('systems-{{ current_object.id }}');
+    const chevron = document.getElementById('chevron-{{ current_object.id }}');
+    if (systemsDiv) {
+        systemsDiv.classList.remove('hidden');
+        chevron.style.transform = 'rotate(90deg)';
+    }
+});
+{% endif %}
+
+function deleteObject(id, name) {
+    if (confirm(`"${name}" obyektini o'chirishni xohlaysizmi?`)) {
+        window.location.href = `/object/${id}/delete/`;
+    }
+}
+</script>
+{% endblock %}
